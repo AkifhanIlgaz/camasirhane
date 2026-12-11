@@ -132,8 +132,17 @@ function Transactions() {
             <Card.Content className="flex-row items-center justify-between gap-3">
               <div>
                 <p className="font-medium">
-                  {tx.type === "yukleme" ? t("hist.topup") : t("hist.wash")}
+                  {tx.type === "yukleme"
+                    ? t("hist.topup")
+                    : tx.type === "iade"
+                      ? t("hist.refund")
+                      : t("hist.wash")}
                 </p>
+                {tx.note && (
+                  <p className="text-sm">
+                    {t("hist.refundNote")}: {tx.note}
+                  </p>
+                )}
                 <p className="text-sm text-muted">
                   {tx.createdAt ? formatDateTime(tx.createdAt.toDate(), locale) : ""}
                 </p>

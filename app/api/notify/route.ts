@@ -1,11 +1,12 @@
 import { FieldValue } from "firebase-admin/firestore";
 
-import { adminAuth, adminDb, adminMessaging } from "@/lib/firebase-admin";
+import { adminAuth, adminDb } from "@/lib/firebase-admin";
+import { type PushLocale, type PushText, sendPush } from "@/lib/push-admin";
 
 export const runtime = "nodejs";
 
-type Locale = "tr" | "en" | "ar";
-type Text = { title: string; body: string };
+type Locale = PushLocale;
+type Text = PushText;
 
 /** Kurutma istendiyse: yıkama bitti, çamaşır kurutma makinesine alındı. */
 const DRYING: Record<Locale, Text> = {
@@ -54,12 +55,6 @@ const DRIED: Record<Locale, Text> = {
     body: "انتهى الغسيل والتجفيف. يمكنك استلام غسيلك الآن.",
   },
 };
-
-/** Bu hatalarda token artık geçersizdir ve silinir. */
-const STALE_CODES = new Set([
-  "messaging/registration-token-not-registered",
-  "messaging/invalid-registration-token",
-]);
 
 const json = (body: object, status = 200) => Response.json(body, { status });
 
@@ -127,29 +122,13 @@ export async function POST(req: Request) {
   if ("skipped" in claim) return json({ sent: 0, skipped: true });
 
   try {
-    const tokens = await db.collection(`users/${claim.uid}/fcmTokens`).get();
-
-    if (tokens.empty) return json({ sent: 0 });
-
     const { texts } = claim;
-    const result = await adminMessaging().sendEach(
-      tokens.docs.map((d) => ({
-        token: d.id,
-        notification: texts[d.get("locale") as Locale] ?? texts.tr,
-        // Bildirime dokununca açılacak sayfa (bkz. public/sw.js).
-        data: { requestId, link: "/" },
-      })),
-    );
+    const sent = await sendPush(claim.uid, (l) => texts[l], {
+      requestId,
+      link: "/",
+    });
 
-    await Promise.all(
-      result.responses.map((r, i) =>
-        !r.success && STALE_CODES.has(r.error?.code ?? "")
-          ? tokens.docs[i].ref.delete()
-          : null,
-      ),
-    );
-
-    return json({ sent: result.successCount });
+    return json({ sent });
   } catch (e) {
     // Gönderilemediyse işareti geri al ki çamaşırcının tekrar denemesi işe yarasın.
     await requestRef

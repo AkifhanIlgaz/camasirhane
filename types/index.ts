@@ -28,7 +28,10 @@ export interface Transaction {
   uid: string;
   studentNo: string;
   amount: number;
-  type: "yukleme" | "yikama";
+  /** `iade`: çamaşırcı sıradaki isteği iptal etti (id = `{requestId}_iade`). */
+  type: "yukleme" | "yikama" | "iade";
+  /** Sadece `iade`: çamaşırcının talebeye notu (isteğe bağlı). */
+  note?: string;
   by: string;
   createdAt: { toDate: () => Date } | null;
 }

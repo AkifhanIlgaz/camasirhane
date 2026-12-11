@@ -80,6 +80,10 @@ export function TransactionsTab() {
               Yıkama
               <Tabs.Indicator />
             </Tabs.Tab>
+            <Tabs.Tab id="iade">
+              İade
+              <Tabs.Indicator />
+            </Tabs.Tab>
           </Tabs.List>
         </Tabs.ListContainer>
       </Tabs>
@@ -97,15 +101,26 @@ export function TransactionsTab() {
                     <div className="flex items-center gap-2">
                       <p className="font-medium">No: {t.studentNo}</p>
                       <Chip
-                        color={t.type === "yukleme" ? "success" : "default"}
+                        color={
+                          t.type === "yukleme"
+                            ? "success"
+                            : t.type === "iade"
+                              ? "warning"
+                              : "default"
+                        }
                         size="sm"
                         variant="soft"
                       >
                         <Chip.Label>
-                          {t.type === "yukleme" ? "Yükleme" : "Yıkama"}
+                          {t.type === "yukleme"
+                            ? "Yükleme"
+                            : t.type === "iade"
+                              ? "İade"
+                              : "Yıkama"}
                         </Chip.Label>
                       </Chip>
                     </div>
+                    {t.note && <p className="text-sm">Not: {t.note}</p>}
                     <p className="text-xs text-muted">
                       {t.createdAt ? formatDateTime(t.createdAt.toDate()) : ""}
                     </p>

@@ -94,6 +94,8 @@ const tr = {
   "hist.note": "Not: {note}",
   "hist.topup": "Bakiye yükleme",
   "hist.wash": "Yıkama",
+  "hist.refund": "İptal iadesi",
+  "hist.refundNote": "Çamaşırcının notu",
 
   "notif.title": "Çamaşırınız hazır olunca haber verelim",
   "notif.desc": "Çamaşırcı çamaşırınızı bitirdiğinde bu cihaza bildirim gönderilir.",
@@ -234,6 +236,8 @@ const en: Messages = {
   "hist.note": "Note: {note}",
   "hist.topup": "Balance top-up",
   "hist.wash": "Wash",
+  "hist.refund": "Cancellation refund",
+  "hist.refundNote": "Note from the laundry",
 
   "notif.title": "Get notified when your laundry is ready",
   "notif.desc": "You will get a notification on this device when the laundry staff finishes your laundry.",
@@ -371,6 +375,8 @@ const ar: Messages = {
   "hist.note": "ملاحظة: {note}",
   "hist.topup": "شحن الرصيد",
   "hist.wash": "غسيل",
+  "hist.refund": "استرداد الإلغاء",
+  "hist.refundNote": "ملاحظة من المغسلة",
 
   "notif.title": "سنُعلمك عندما يجهز غسيلك",
   "notif.desc": "سيصلك إشعار على هذا الجهاز عندما ينتهي عامل المغسلة من غسيلك.",

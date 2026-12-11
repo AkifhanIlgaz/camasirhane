@@ -1,17 +1,27 @@
 "use client";
 
-import { useState } from "react";
-import {
-  doc,
-  serverTimestamp,
-  writeBatch,
-} from "firebase/firestore";
-import { Button, Card, Modal, toast, useOverlayState } from "@heroui/react";
-
-import { db } from "@/lib/firebase";
-import { formatDateTime } from "@/lib/format";
-import { RequestInfo } from "@/components/camasirci/request-info";
 import type { Machine, WashRequest } from "@/types";
+
+import { useState } from "react";
+import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
+import {
+  AlertDialog,
+  Button,
+  Card,
+  Label,
+  Modal,
+  TextArea,
+  TextField,
+  toast,
+  useOverlayState,
+} from "@heroui/react";
+
+import { auth, db } from "@/lib/firebase";
+import { formatDateTime, formatMoney } from "@/lib/format";
+import { RequestInfo } from "@/components/camasirci/request-info";
+
+/** İptal notu üst sınırı (sunucuda da aynı: app/api/cancel). */
+const NOTE_MAX = 200;
 
 export function QueueTab({
   machines,
@@ -24,8 +34,14 @@ export function QueueTab({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const modal = useOverlayState();
+  const [cancelling, setCancelling] = useState<WashRequest | null>(null);
+  const [cancelSaving, setCancelSaving] = useState(false);
+  const [cancelNote, setCancelNote] = useState("");
 
   const waiting = requests.filter((r) => r.status === "bekliyor");
+  // Başka biri isteği atar ya da iptal ederse istek sıradan düşer; pencere de kapanır.
+  const cancelOpen =
+    cancelling !== null && waiting.some((r) => r.id === cancelling.id);
   const freeMachines = machines.filter(
     (m) => m.requestId === null && m.type !== "kurutma",
   );
@@ -60,6 +76,63 @@ export function QueueTab({
     }
   };
 
+  const cancel = async () => {
+    if (!cancelling) return;
+
+    setCancelSaving(true);
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+
+      if (!idToken) {
+        toast.danger("Oturumunuz kapanmış. Lütfen tekrar giriş yapın.");
+
+        return;
+      }
+
+      const res = await fetch("/api/cancel", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          requestId: cancelling.id,
+          note: cancelNote.trim(),
+        }),
+      });
+
+      if (!res.ok) {
+        const { error } = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+
+        if (error === "not-waiting" || error === "not-found") {
+          toast.danger("İstek artık sırada değil.");
+          setCancelling(null);
+        } else {
+          toast.danger("İptal edilemedi. Tekrar deneyin.");
+        }
+
+        return;
+      }
+
+      const { refunded } = (await res.json().catch(() => ({}))) as {
+        refunded?: number;
+      };
+
+      toast.success(
+        refunded
+          ? `${cancelling.studentNo} numaralı talebenin isteği iptal edildi, ${formatMoney(refunded)} iade edildi.`
+          : `${cancelling.studentNo} numaralı talebenin isteği iptal edildi. Talebe hesabı bulunamadığı için iade yapılmadı.`,
+      );
+      setCancelling(null);
+    } catch {
+      toast.danger("İptal edilemedi. Tekrar deneyin.");
+    } finally {
+      setCancelSaving(false);
+    }
+  };
+
   return (
     <>
       {waiting.length === 0 ? (
@@ -74,12 +147,30 @@ export function QueueTab({
                     <RequestInfo request={r} />
                     <span className="shrink-0 text-xs text-muted">
                       #{i + 1}
-                      {r.createdAt ? ` · ${formatDateTime(r.createdAt.toDate())}` : ""}
+                      {r.createdAt
+                        ? ` · ${formatDateTime(r.createdAt.toDate())}`
+                        : ""}
                     </span>
                   </div>
-                  <Button size="sm" onPress={() => open(r)}>
-                    Makineye ata ve başlat
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      className="flex-1"
+                      size="sm"
+                      onPress={() => open(r)}
+                    >
+                      Makineye ata ve başlat
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger-soft"
+                      onPress={() => {
+                        setCancelNote("");
+                        setCancelling(r);
+                      }}
+                    >
+                      İptal et
+                    </Button>
+                  </div>
                 </Card.Content>
               </Card>
             </li>
@@ -128,6 +219,59 @@ export function QueueTab({
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>
+
+      <AlertDialog.Backdrop
+        isOpen={cancelOpen}
+        onOpenChange={(isOpen) =>
+          !isOpen && !cancelSaving && setCancelling(null)
+        }
+      >
+        <AlertDialog.Container>
+          <AlertDialog.Dialog className="sm:max-w-sm">
+            <AlertDialog.CloseTrigger />
+            <AlertDialog.Header>
+              <AlertDialog.Icon status="danger" />
+              <AlertDialog.Heading>İstek iptal edilsin mi?</AlertDialog.Heading>
+            </AlertDialog.Header>
+            <AlertDialog.Body>
+              <p>
+                {cancelling?.studentNo} numaralı talebenin isteği sıradan
+                silinecek ve {cancelling ? formatMoney(cancelling.price) : ""}{" "}
+                bakiyesine geri yüklenecek.
+              </p>
+              <TextField
+                fullWidth
+                className="mt-4"
+                isDisabled={cancelSaving}
+                maxLength={NOTE_MAX}
+                value={cancelNote}
+                onChange={setCancelNote}
+              >
+                <Label>Talebeye not (isteğe bağlı)</Label>
+                <TextArea
+                  placeholder="Örn. çamaşırda boya akıtacak bir şey var."
+                  rows={3}
+                />
+                <span className="text-xs text-muted tabular-nums">
+                  {cancelNote.length}/{NOTE_MAX}
+                </span>
+              </TextField>
+            </AlertDialog.Body>
+            <AlertDialog.Footer>
+              <Button isDisabled={cancelSaving} slot="close" variant="tertiary">
+                Vazgeç
+              </Button>
+              <Button
+                isPending={cancelSaving}
+                variant="danger"
+                onPress={cancel}
+              >
+                İptal et
+              </Button>
+            </AlertDialog.Footer>
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
     </>
   );
 }
